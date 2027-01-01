@@ -3,7 +3,7 @@
 **Projet :** VIGIA  
 **Tâche :** S0-02  
 **Date de l'étude :** 1er janvier 2027  
-**Statut :** évaluation favorable avec réserves — filtres et pagination testés directement sur l'API (section 12) ; conditions d'usage automatisé à confirmer par la DILA.
+**Statut :** évaluation favorable avec réserves — filtres et pagination testés directement sur l'API (section 12) ; conditions d'usage automatisé à confirmer par la DILA. Filtres géographiques et cycle de vie des avis étudiés en section 13.
 
 ## 1. Conclusion exécutive
 
@@ -16,7 +16,9 @@ La source expose des champs directement utiles à VIGIA : identifiant d'avis, ob
 Les réserves à lever avant de coder :
 - quotas affichés par l'API mais non documentés, et `robots.txt` excluant `/api/` : usage automatisé à confirmer par la DILA (12.4) ;
 - pas de champ CPV : recherche dans le contenu, puis contrôle local (12.2) ;
-- relation exacte entre avis initial, rectificatif, annulation et avis d'attribution à éprouver sur plusieurs cas réels ;
+- statut d'une consultation à reconstituer à partir de tous ses avis : l'avis initial n'est jamais mis à jour (13.3) ;
+- département d'exécution absent des champs filtrables pour les avis récents (13.2) ;
+- heure limite de réponse à lire dans le contenu de l'avis, pas dans `datelimitereponse` (13.4) ;
 - l'exhaustivité n'est pas garantie : le BOAMP ne couvre pas toutes les publicités possibles, notamment certains MAPA sous 90 000 € HT publiés sur d'autres supports ;
 - les données historiques et les versions de schéma imposent une normalisation prudente.
 
@@ -185,7 +187,8 @@ Conséquence : VIGIA devra combiner plusieurs sources publiques à terme et ne j
 | Champs métier utiles | Identifiés |
 | Recherche filtrée récente | Confirmée (12.1) |
 | CPV et filtres | Pas de champ CPV ; recherche dans `donnees` testée, contrôle local nécessaire (12.2) |
-| Rectificatifs/annulations | Champs de liaison repérés, cas réels à tester |
+| Rectificatifs/annulations | Liens vérifiés sur 30 355 avis ; règles proposées (13.3 à 13.6) |
+| Filtre par département | `code_departement` utilisable ; il ne correspond ni à l'acheteur ni au lieu d'exécution de façon sûre (13.2) |
 | Fréquence de mise à jour | 2 fois/jour, 7 j/7 annoncées ; publication quotidienne confirmée, rythme de l'API à mesurer (12.5) |
 | Quotas | Compteur de 2 000 000 par jour affiché par l'API, partagé et non documenté (12.4) |
 | Licence | Licence Ouverte 2.0 indiquée |
@@ -195,8 +198,8 @@ Conséquence : VIGIA devra combiner plusieurs sources publiques à terme et ne j
 
 - [x] Tester une recherche filtrée sur les annonces publiées récemment (12.1).
 - [x] Vérifier le filtrage par CPV, nature et date limite (12.1, 12.2).
-- [ ] Vérifier le filtrage par département.
-- [ ] Étudier un échantillon de rectificatifs, annulations et avis d'attribution.
+- [x] Vérifier le filtrage par département (13.2).
+- [x] Étudier un échantillon de rectificatifs, annulations et avis d'attribution (13.3).
 - [x] Vérifier la pagination et les erreurs de dépassement (12.3). Le dépassement de quota n'a pas été provoqué.
 - [ ] Lire les conditions générales API et confirmer les limites de débit auprès de la DILA si nécessaire.
 - [x] Consigner les résultats des tests dans cette fiche (section 12).
@@ -320,7 +323,7 @@ Pièges constatés :
 
 - **Le type d'avis demande deux champs.** `nature` donne la famille de l'avis, `etat` son cycle de vie. En décembre, `nature = 'RECTIFICATIF'` ne trouve que 422 avis, contre 956 pour `etat = 'RECTIFICATIF'`. Le rectificatif 26-125532 porte ainsi `nature = 'APPEL_OFFRE'`.
 - **Même prudence pour les annulations** : en décembre, 4 avis ont `etat = 'ANNULATION'` et 11 ont `nature = 'ANNULATION'`. Tester les deux champs.
-- **`datelimitereponse` est en UTC.** L'avis 26-125532 affiche `11:00+00:00` pour une échéance à 12 h, heure de Paris. Convertir avant affichage.
+- **`datelimitereponse` ne se convertit pas de façon uniforme.** L'avis 26-125532 (JOUE) affiche `11:00+00:00` pour une échéance à 12 h, heure de Paris, mais les avis FNS et MAPA y portent déjà l'heure locale. Voir 13.4, qui corrige la première version de ce point.
 - `type_marche` est multivalué et parfois vide (115 avis en décembre).
 
 ### 12.2 Filtre CPV
@@ -394,3 +397,235 @@ L'API renvoie un compteur dans ses en-têtes `X-RateLimit-*` :
 - [ ] Rythme réel de mise à jour de l'API sur une journée ouvrée.
 
 Plafonds de pagination également décrits dans la [documentation Explore v2.1](https://data.enseignementsup-recherche.gouv.fr/api/explore/v2.1/documentation) d'un autre portail Opendatasoft.
+
+## 13. Géographie et cycle de vie des avis — 1er janvier 2027
+
+Étude documentaire menée le 1er janvier 2027 au soir sur l'API publique, sans clé ni scraping. **Ces tests ne valent pas autorisation d'automatiser** : la réserve de la section 12.4 reste entière.
+
+Convention : **[Vérifié]** signale un fait observé dans les données, **[Hypothèse]** une interprétation ou une proposition à confirmer.
+
+### 13.1 Données et requêtes
+
+Base des appels : `https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp`. Les valeurs `where` sont à encoder dans l'URL.
+
+| Usage | Endpoint | Paramètre `where` | Avis |
+|---|---|---|---|
+| Décembre (`DEC`) | `/records` | `dateparution >= date'2026-12-01' and dateparution < date'2027-01-01'` | 9 733 |
+| Avis citant le 13 ou le 84 | `/exports/json` | `DEC and code_departement in ('13','84')` | 525 |
+| Trimestre (`T4`) | `/exports/json` | `dateparution >= date'2026-10-01' and dateparution < date'2027-01-01'` | 30 355 |
+| Avis liés plus anciens | `/records` | `idweb in ('…','…')`, par lots de 100 | 8 906 |
+| Annulations | `/exports/json` | `T4 and (etat='ANNULATION' or nature='ANNULATION')` | 57 |
+| Rectificatifs JOUE | `/exports/json` | `DEC and famille='JOUE' and etat='RECTIFICATIF'` | 534 |
+| Rectificatifs simples | `/exports/json` | `DEC and nature='RECTIFICATIF'` | 422 |
+| Avis `INITIAL` déjà liés | `/exports/json` | `T4 and nature='APPEL_OFFRE' and etat='INITIAL' and annonce_lie is not null` | 540 |
+| Attributions | `/exports/json` | `dateparution >= date'2026-12-15' and dateparution < date'2026-12-23' and nature='ATTRIBUTION'` | 1 046 |
+| Avis qui citent un avis | `/records` | `annonce_lie='26-103978'` | 2 |
+| Avis d'un même dossier | `/records` | `contractfolderid='794d0928-6cab-4dac-a2df-526554dacc20'` | 2 |
+
+`DEC` et `T4` sont des abréviations à remplacer par la condition de date correspondante.
+
+### 13.2 Filtres géographiques
+
+| Champ | Constat [Vérifié] |
+|---|---|
+| `code_departement` | Rempli sur tous les avis de décembre, multivalué. Vient de `DEP_PUBLICATION` dans `gestion` : c'est le département **de publication**. |
+| `code_departement_prestation` | Vide sur tous les avis de décembre. Rempli sur 191 553 avis, presque tous de 2015 et 2016. Le dernier date de novembre 2023. |
+| `donnees` | Contient l'adresse de l'acheteur et souvent le lieu d'exécution, avec une structure propre à chaque famille d'avis. |
+
+Résultats sur décembre :
+
+| Condition ajoutée à `DEC` | Avis |
+|---|---|
+| `code_departement='13'` | 457 |
+| `code_departement='84'` | 149 |
+| `code_departement in ('13','84')` | 525 |
+| `code_departement='13' and code_departement='84'` | 81 |
+| `code_departement_prestation='13'` (ou `'84'`) | 0 |
+| `code_departement='1'` | 120 |
+| `code_departement='01'` | 0 |
+| `code_departement='2A'` | 0 |
+
+Les codes n'ont pas de zéro initial (`1`, pas `01`). La Corse est codée `20A` et `20B`.
+
+**Acheteur, exécution et publication.** Contrôle sur les avis JOUE de décembre, à partir des codes NUTS `FRL04` (13) et `FRL06` (84) lus dans chaque avis :
+
+| Situation | 13 | 84 |
+|---|---|---|
+| Avis JOUE trouvés par `code_departement` | 303 | 89 |
+| Acheteur et exécution dans le département | 237 | 40 |
+| Exécution dans le département, acheteur ailleurs | 8 | 11 |
+| Acheteur dans le département, exécution ailleurs | 11 | 0 |
+| Ni l'un ni l'autre | 39 | 34 |
+| Lieu d'exécution non renseigné | 8 | 4 |
+
+Exemples [Vérifié] :
+
+- Acheteur francilien, exécution dans le 13 : [26-125386](https://www.boamp.fr/pages/avis/?q=idweb:26-125386).
+- Acheteur du 13, exécution dans les Hautes-Alpes : [26-124340](https://www.boamp.fr/pages/avis/?q=idweb:26-124340), publié dans le 13 seulement.
+- Acheteur et exécution dans le Var, publié aussi dans le 13 : [26-123698](https://www.boamp.fr/pages/avis/?q=idweb:26-123698).
+
+**Oublis du filtre [Vérifié].** La recherche `DEC and search(donnees,'FRL04') and not code_departement='13'` renvoie 236 avis, dont 6 s'exécutent réellement dans le 13. Pour le 84, 3 sur 32. Deux exemples : [26-117194](https://www.boamp.fr/pages/avis/?q=idweb:26-117194), une maintenance applicative publiée seulement dans le 75, et [26-121912](https://www.boamp.fr/pages/avis/?q=idweb:26-121912), exécuté notamment dans le 84 mais publié dans le 13.
+
+**Limites.** La comparaison porte sur les avis JOUE, les seuls à fournir un code NUTS régulier. Les avis FNS et MAPA donnent le lieu d'exécution en texte libre ou sous forme d'adresse, quand il est présent.
+
+### 13.3 Cycle de vie : échantillon réel
+
+Dates limites telles que renvoyées par l'API, sans conversion (voir 13.4). Les identifiants mènent à l'URL officielle fournie par le champ `url_avis`.
+
+| Cas | Avis | Famille | `nature` / `etat` | Publié le | Date limite (API) | `annonce_lie` | Ce qui relie les avis |
+|---|---|---|---|---|---|---|---|
+| A | [26-103978](https://www.boamp.fr/pages/avis/?q=idweb:26-103978) | JOUE | `APPEL_OFFRE` / `INITIAL` | 2026-10-27 | 2026-11-30 11:00 | — | Avis initial |
+| A | [26-114493](https://www.boamp.fr/pages/avis/?q=idweb:26-114493) | JOUE | `APPEL_OFFRE` / `RECTIFICATIF` | 2026-11-27 | 2026-12-21 11:00 | 26-103978 | Échéance repoussée, même `contractfolderid` |
+| A | [26-122383](https://www.boamp.fr/pages/avis/?q=idweb:26-122383) | JOUE | `APPEL_OFFRE` / `ANNULATION` | 2026-12-19 | 2026-12-21 11:00 | 26-103978, 26-114493 | Code `cancel` : les trois lots sont déclarés sans suite |
+| B | [26-104575](https://www.boamp.fr/pages/avis/?q=idweb:26-104575) | FNS | `APPEL_OFFRE` / `INITIAL` | 2026-10-27 | 2026-11-23 12:00 | — | Avis initial |
+| B | [26-110587](https://www.boamp.fr/pages/avis/?q=idweb:26-110587) | FNS | `RECTIFICATIF` / `RECTIFICATIF` | 2026-11-13 | — | 26-104575 | Report au 7 décembre, écrit seulement dans le texte |
+| B | [26-115324](https://www.boamp.fr/pages/avis/?q=idweb:26-115324) | FNS | `ANNULATION` / `INITIAL` | 2026-11-27 | — | 26-104575 | Sans suite. Cite l'avis initial, pas le rectificatif |
+| C | [26-100787](https://www.boamp.fr/pages/avis/?q=idweb:26-100787) | JOUE | `APPEL_OFFRE` / `INITIAL` | 2026-10-18 | 2026-11-18 11:00 | — | Avis initial |
+| C | [26-111225](https://www.boamp.fr/pages/avis/?q=idweb:26-111225) | JOUE | `APPEL_OFFRE` / `RECTIFICATIF` | 2026-11-18 | 2026-11-26 11:00 | 26-100787 | Échéance repoussée, même `contractfolderid` |
+| C | [26-125608](https://www.boamp.fr/pages/avis/?q=idweb:26-125608) | JOUE | `ATTRIBUTION` / `INITIAL` | 2026-12-31 | — | 26-100787, 26-111225 | Attribué (`selec-w`) |
+| D | [26-102399](https://www.boamp.fr/pages/avis/?q=idweb:26-102399) | FNS | `APPEL_OFFRE` / `INITIAL` | 2026-10-21 | 2026-11-13 18:00 | — | Avis initial |
+| D | [26-109424](https://www.boamp.fr/pages/avis/?q=idweb:26-109424) | FNS | `RECTIFICATIF` / `RECTIFICATIF` | 2026-11-10 | — | 26-102399 | « Au lieu de 13/11/2026 à 18h00, lire 19/11/2026 à 12h00 » |
+| D | [26-123386](https://www.boamp.fr/pages/avis/?q=idweb:26-123386) | FNS | `ATTRIBUTION` / `INITIAL` | 2026-12-21 | — | 26-102399 | Attribué. Cite l'avis initial, pas le rectificatif |
+| E | [26-116469](https://www.boamp.fr/pages/avis/?q=idweb:26-116469) | FNS | `APPEL_OFFRE` / `INITIAL` | 2026-12-01 | 2027-01-19 12:00 | — | Avis initial, échéance toujours future |
+| E | [26-116649](https://www.boamp.fr/pages/avis/?q=idweb:26-116649) | FNS | `ANNULATION` / `INITIAL` | 2026-12-02 | — | 26-116469 | Sans suite pour erreur dans le dossier |
+| E | [26-117753](https://www.boamp.fr/pages/avis/?q=idweb:26-117753) | FNS | `APPEL_OFFRE` / `INITIAL` | 2026-12-04 | 2027-01-19 12:00 | — | Nouvelle consultation, même objet, sans lien avec l'ancienne |
+| F | [26-106948](https://www.boamp.fr/pages/avis/?q=idweb:26-106948) | JOUE | `APPEL_OFFRE` / `INITIAL` | 2026-11-05 | 2026-12-17 14:00 | — | Avis initial |
+| F | [26-119124](https://www.boamp.fr/pages/avis/?q=idweb:26-119124) | JOUE | `APPEL_OFFRE` / `INITIAL` | 2026-12-10 | 2027-01-06 14:00 | 26-106948 | Report d'échéance, pourtant marqué `INITIAL` |
+| F | [26-125029](https://www.boamp.fr/pages/avis/?q=idweb:26-125029) | JOUE | `APPEL_OFFRE` / `INITIAL` | 2026-12-26 | 2027-01-06 14:00 | 26-106948, 26-119124 | Correction de montants, marqué `INITIAL` |
+| F | [26-125656](https://www.boamp.fr/pages/avis/?q=idweb:26-125656) | JOUE | `APPEL_OFFRE` / `INITIAL` | 2026-12-31 | 2027-01-15 14:00 | 26-106948, 26-119124, 26-125029 | Nouveau report d'échéance, marqué `INITIAL` |
+| G | [26-118358](https://www.boamp.fr/pages/avis/?q=idweb:26-118358) | JOUE | `APPEL_OFFRE` / `INITIAL` | 2026-12-09 | 2027-01-15 17:00 | — | Avis initial |
+| G | [26-119287](https://www.boamp.fr/pages/avis/?q=idweb:26-119287) | JOUE | `APPEL_OFFRE` / `RECTIFICATIF` | 2026-12-11 | 2027-01-15 17:00 | 26-118358 | Code `cancel` mais `etat = RECTIFICATIF` : ambigu |
+| H | [26-114339](https://www.boamp.fr/pages/avis/?q=idweb:26-114339) | JOUE | `APPEL_OFFRE` / `INITIAL` | 2026-11-26 | 2027-01-11 11:00 | — | Avis initial, échéance future |
+| H | [26-119101](https://www.boamp.fr/pages/avis/?q=idweb:26-119101) | JOUE | `APPEL_OFFRE` / `ANNULATION` | 2026-12-10 | 2027-01-11 11:00 | — | Sans suite, sans `annonce_lie` et avec un autre `contractfolderid`. Lien retrouvé par l'identifiant eForms |
+| I | [26-70650](https://www.boamp.fr/pages/avis/?q=idweb:26-70650) | JOUE | `APPEL_OFFRE` / `INITIAL` | 2026-07-17 | 2026-09-16 11:00 | — | Avis initial |
+| I | [26-123273](https://www.boamp.fr/pages/avis/?q=idweb:26-123273) | JOUE | `ATTRIBUTION` / `INITIAL` | 2026-12-22 | — | 26-70650 | Avis d'attribution sans titulaire (`clos-nw`) |
+| J | [26-91195](https://www.boamp.fr/pages/avis/?q=idweb:26-91195) | MAPA | `APPEL_OFFRE` / `INITIAL` | 2026-09-21 | 2026-11-02 12:00 | — | Avis initial |
+| J | [26-103047](https://www.boamp.fr/pages/avis/?q=idweb:26-103047) | MAPA | `RECTIFICATIF` / `RECTIFICATIF` | 2026-10-22 | — | 26-91195 | Rectificatif sans texte lisible dans `infosRectif` |
+| J | [26-113918](https://www.boamp.fr/pages/avis/?q=idweb:26-113918) | MAPA | `ATTRIBUTION` / `INITIAL` | 2026-11-24 | — | 26-91195 | Avis d'attribution |
+| K | [26-99269](https://www.boamp.fr/pages/avis/?q=idweb:26-99269) | FNS | `APPEL_OFFRE` / `INITIAL` | 2026-10-13 | 2026-11-04 12:00 | — | Avis initial (Vaucluse et Drôme) |
+| K | [26-116898](https://www.boamp.fr/pages/avis/?q=idweb:26-116898) | FNS | `ATTRIBUTION` / `INITIAL` | 2026-12-02 | — | 26-99269 | Attribué, titulaire et montant dans le texte |
+
+Objets : A, traduction et interprétariat ; B, aménagement d'une piste à Saint-Laurent-du-Maroni ; C, imprimantes, copieurs et solutions logicielles ; D, scénographie d'exposition ; E, raccordement au froid urbain à Lyon ; F, bornes de recharge ; G, agence de voyages ; H, performance énergétique d'un mémorial ; I, maintenance d'équipements de simulation ; J, maîtrise d'œuvre en rivière ; K, réseau d'eau potable.
+
+**Faits vérifiés sur le trimestre :**
+
+- **Liens fiables.** Tous les avis cités par `annonce_lie` existent et aucun n'est postérieur à celui qui le cite.
+- **Liens vers le passé seulement.** L'avis initial ne change pas. Après l'annulation A, l'avis 26-103978 reste `INITIAL`.
+- **Deux familles de structure.** Les avis JOUE (format eForms) sont republiés en entier et partagent un `contractfolderid`. Les avis FNS et MAPA n'ont pas ce champ : ils citent l'avis initial et décrivent le changement en texte.
+- **`contractfolderid` cohérent.** Sur les 16 419 dossiers des avis chargés, tous les avis d'un même dossier sont aussi reliés par `annonce_lie`. Le nom de l'acheteur, lui, varie dans 98 dossiers.
+- **Rectificatifs cachés.** 540 avis `APPEL_OFFRE` / `INITIAL` citent un avis antérieur : ce sont de nouvelles versions. 354 repoussent l'échéance, 8 l'avancent, 142 la gardent et 36 ne permettent pas la comparaison.
+- **Nouvelle échéance en texte libre.** Aucun des 422 rectificatifs simples de décembre ne remplit `datelimitereponse`. 294 parlent d'une date limite ou d'un report dans leur texte (détection par mots-clés, donc approximative).
+- **Liens manquants.** 80 rectificatifs JOUE `APPEL_OFFRE` et 2 annulations `APPEL_OFFRE` du trimestre n'ont pas d'`annonce_lie`. Le contenu porte alors `ChangedNoticeIdentifier`. Sur 11 cas testés, les 9 identifiants de type UUID ont permis de retrouver un avis antérieur ; les 2 numéros de publication européens n'ont rien donné.
+
+**Codes de modification eForms** (`ChangeReason/ReasonCode`) observés : `cor-buy`, `update-add`, `cor-pub`, `cancel` et `cancel-intent`. Les 17 avis JOUE avec `etat = ANNULATION` portent tous `cancel`. L'inverse est faux : 4 rectificatifs de décembre ont aussi `cancel`, et 4 autres avis étudiés ont `cancel-intent`, dont [26-105645](https://www.boamp.fr/pages/avis/?q=idweb:26-105645), marqué `INITIAL` alors que son texte annonce une annulation.
+
+**Attributions.** Sur les 796 attributions JOUE étudiées, 690 ont un titulaire pour tous les lots (`selec-w`), 25 n'en ont aucun (`clos-nw`) et 79 mélangent les deux ; les deux dernières comportent aussi des lots encore ouverts (`open-nw`). Un avis `ATTRIBUTION` ne prouve donc pas qu'un marché a été attribué. Les avis FNS l'indiquent en texte, et 17 avis portent la mention « pas d'avis initial ».
+
+### 13.4 Heure limite de réponse
+
+[Vérifié] Le même champ suit deux logiques :
+
+- **FNS et MAPA :** l'heure locale est stockée avec un suffixe `+00:00` trompeur. L'avis 26-102399 affiche `18:00+00:00` et son rectificatif confirme « 18h00 ». Sur 135 rectificatifs FNS comparables, 122 citent exactement l'heure de l'API et aucun ne correspond à une conversion en heure de Paris. Les 13 autres citent une autre valeur. Pour les MAPA, le constat repose sur l'absence de décalage horaire dans l'avis examiné (26-91195) : à confirmer.
+- **JOUE :** l'heure est convertie en UTC à partir du décalage saisi par l'acheteur, parfois faux. En décembre, 388 avis de métropole déclarent `+02:00` pour une échéance d'hiver. Pour 26-119124, le texte annonce 16 h, le contenu porte `16:00+02:00` et l'API renvoie `14:00+00:00`, soit 15 h à Paris.
+
+[Hypothèse] L'heure saisie dans `gestion` (`DATE_LIMITE_REPONSE`) ou dans `donnees`, lue sans conversion, est la meilleure valeur à afficher. L'avis officiel reste la seule référence, surtout outre-mer.
+
+### 13.5 Effet sur les opportunités affichées
+
+Parmi les avis `APPEL_OFFRE` du trimestre, 6 318 avaient une date limite future le 1er janvier à 21 h :
+
+| Situation d'après les avis liés | Avis |
+|---|---|
+| Aucune suite connue | 5 751 |
+| Remplacés par une version plus récente | 334 |
+| Visés par un rectificatif simple, à lire | 210 |
+| Visés par une attribution, au moins partielle | 14 |
+| Annulés par un autre avis | 7 |
+| Eux-mêmes des annulations | 2 |
+
+Filtrer seulement sur la date limite donnerait donc 567 avis (9 %) périmés, à vérifier ou annulés. Le cas H montre que ce comptage reste un minimum : 26-114339 est annulé, mais `annonce_lie` ne le dit pas.
+
+### 13.6 Règles métier proposées
+
+Propositions à valider dans S0-06. Elles reposent sur les faits ci-dessus mais n'ont pas été mises en œuvre.
+
+**Notions.** Un **avis** est une publication (`idweb`), jamais modifiée. Une **consultation** regroupe les avis liés. Son statut est calculé, jamais saisi dans l'avis.
+
+**R1. Doublons**
+
+1. Même `idweb` : même avis, à ne stocker qu'une fois.
+2. Avis reliés par R2 : versions d'une même consultation, à regrouper et non à supprimer.
+3. Même acheteur et même objet sans lien : **doublon possible**, à signaler sans fusion automatique. Le trimestre en compte 144 groupes, dont 28 avec la même date limite. Ce peut être un doublon entre familles ([26-117806](https://www.boamp.fr/pages/avis/?q=idweb:26-117806) et [26-117808](https://www.boamp.fr/pages/avis/?q=idweb:26-117808)) ou une relance (cas E).
+
+**R2. Rattacher un avis**, dans cet ordre :
+
+1. `annonce_lie`, en suivant toute la chaîne ;
+2. `contractfolderid` identique (JOUE) ;
+3. `ChangedNoticeIdentifier` cherché dans `donnees` (JOUE) ;
+4. sinon, avis « non rattaché », à vérifier. Ne jamais rattacher sur le seul titre.
+
+**R3. Rectificatifs**
+
+1. Est une modification tout avis avec `etat = RECTIFICATIF`, ou `APPEL_OFFRE` / `INITIAL` avec un `annonce_lie` vers un avis de marché.
+2. JOUE : la version la plus récente fait foi.
+3. FNS et MAPA : l'avis initial reste la base et le texte du rectificatif s'affiche à côté. Une nouvelle date lue dans le texte est proposée, puis validée par une personne.
+4. Tant que ce n'est pas fait, la date limite est « à vérifier ».
+
+**R4. Annulations**
+
+1. Annulation certaine : `nature = ANNULATION` (FNS, MAPA) ou `etat = ANNULATION` (JOUE).
+2. Annulation possible : code `cancel` ou `cancel-intent` avec un autre `etat`. Statut « à vérifier », hors de la liste active.
+3. L'annulation vaut pour la consultation visée et toutes ses versions.
+4. Elle ne s'étend pas à une relance non liée (cas E), qui est une nouvelle consultation.
+5. Annulation d'un avis de pré-information ou d'attribution : ne pas conclure que le marché est annulé.
+6. Conserver le motif publié.
+
+**R5. Attributions**
+
+1. Reconnaître `nature = ATTRIBUTION`. Ne jamais la présenter comme une opportunité ouverte.
+2. JOUE : lire le résultat de chaque lot. `selec-w` : attribué. `clos-nw` : clos sans titulaire. `open-nw` : pas encore de titulaire.
+3. FNS et MAPA : le résultat est en texte, donc « attribution publiée, à lire ».
+4. Un lot sans titulaire peut annoncer une relance : à surveiller, sans la présumer.
+5. Une attribution sans avis rattaché est gardée comme information de marché.
+
+**R6. Historique**
+
+1. Ne jamais modifier ni supprimer un avis enregistré. Ajouter chaque nouvel avis.
+2. Garder la date de publication, la date de collecte et une empreinte du contenu.
+3. Conserver les valeurs successives de la date limite avec l'avis qui les porte.
+4. Pouvoir justifier tout statut par l'`idweb` et l'URL de l'avis en cause.
+
+**R7. Afficher une opportunité comme active** seulement si :
+
+1. la dernière version est un avis `APPEL_OFFRE` ;
+2. aucune annulation certaine ou possible ne la vise ;
+3. aucune attribution ne la vise, sauf lots encore ouverts confirmés par lecture ;
+4. sa date limite est future et n'est pas « à vérifier ».
+
+Une date absente ou un lien douteux donne « à vérifier », jamais « active ». Les avis liés sont à revérifier juste avant l'affichage.
+
+**R8. Géographie**
+
+1. Présélectionner avec `code_departement`, sans zéro initial.
+2. Afficher séparément publication, acheteur et exécution. Ne jamais appeler `code_departement` « lieu d'exécution ».
+3. Lire le lieu d'exécution dans `donnees` et indiquer « non renseigné » s'il manque.
+4. Pour les prestations numériques, souvent réalisables à distance, ne pas écarter un avis sur le seul département **[Hypothèse]**.
+
+### 13.7 Limites et points à confirmer
+
+**Limites de l'étude**
+
+- Un seul trimestre, et une seule date d'observation.
+- Les codes eForms ont été lus sur décembre pour les rectificatifs, et sur huit jours pour les attributions.
+- La lecture des textes repose sur des mots-clés.
+- Les pages `url_avis` n'ont pas été contrôlées dans un navigateur : les faits viennent du contenu renvoyé par l'API.
+- Aucun nom de personne ni coordonnée n'a été repris. Le champ `donnees` en contient : à filtrer dès la collecte.
+
+**À confirmer**
+
+- [ ] Accord de la DILA sur l'usage automatisé (12.4).
+- [ ] DILA : sens exact de `code_departement`, et abandon éventuel de `code_departement_prestation`.
+- [ ] DILA : traitement du fuseau horaire de `datelimitereponse` selon la famille d'avis.
+- [ ] DILA : pourquoi des rectificatifs eForms sont publiés avec `etat = INITIAL`.
+- [ ] Sens de `cancel` avec `etat = RECTIFICATIF` (cas G), par lecture de l'avis officiel.
+- [ ] Règles R1 à R8, à valider par Alex.
