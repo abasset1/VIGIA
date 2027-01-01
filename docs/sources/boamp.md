@@ -3,7 +3,7 @@
 **Projet :** VIGIA  
 **Tâche :** S0-02  
 **Date de l'étude :** 1er janvier 2027  
-**Statut :** évaluation favorable avec réserves — étude fonctionnelle complémentaire requise avant développement du connecteur.
+**Statut :** évaluation favorable avec réserves — filtres et pagination testés directement sur l'API (section 12) ; conditions d'usage automatisé à confirmer par la DILA.
 
 ## 1. Conclusion exécutive
 
@@ -14,8 +14,8 @@ La DILA met à disposition une API gratuite, sans authentification apparente pou
 La source expose des champs directement utiles à VIGIA : identifiant d'avis, objet, acheteur, date de publication, date limite de réponse, département, type/nature d'avis, procédure, état, codes et libellés de descripteurs, liens entre annonces et URL de l'avis.
 
 Les réserves à lever avant de coder :
-- quotas, limites de débit et politique de disponibilité non trouvés dans la documentation publique consultée ;
-- syntaxe et efficacité des filtres à valider sur des annonces récentes ;
+- quotas affichés par l'API mais non documentés, et `robots.txt` excluant `/api/` : usage automatisé à confirmer par la DILA (12.4) ;
+- pas de champ CPV : recherche dans le contenu, puis contrôle local (12.2) ;
 - relation exacte entre avis initial, rectificatif, annulation et avis d'attribution à éprouver sur plusieurs cas réels ;
 - l'exhaustivité n'est pas garantie : le BOAMP ne couvre pas toutes les publicités possibles, notamment certains MAPA sous 90 000 € HT publiés sur d'autres supports ;
 - les données historiques et les versions de schéma imposent une normalisation prudente.
@@ -183,22 +183,23 @@ Conséquence : VIGIA devra combiner plusieurs sources publiques à terme et ne j
 | Réponse JSON réelle | Confirmée |
 | Volume et structure | Confirmés (1,74 M enregistrements au test) |
 | Champs métier utiles | Identifiés |
-| Recherche filtrée récente | À tester |
-| CPV et filtres | Présence de champs confirmée, syntaxe/qualité à tester |
+| Recherche filtrée récente | Confirmée (12.1) |
+| CPV et filtres | Pas de champ CPV ; recherche dans `donnees` testée, contrôle local nécessaire (12.2) |
 | Rectificatifs/annulations | Champs de liaison repérés, cas réels à tester |
-| Fréquence de mise à jour | 2 fois/jour selon la fiche actuelle du jeu de données |
-| Quotas | Non documentés dans les pages consultées |
+| Fréquence de mise à jour | 2 fois/jour, 7 j/7 annoncées ; publication quotidienne confirmée, rythme de l'API à mesurer (12.5) |
+| Quotas | Compteur de 2 000 000 par jour affiché par l'API, partagé et non documenté (12.4) |
 | Licence | Licence Ouverte 2.0 indiquée |
 | Couverture exhaustive | Non |
 
 ### Actions restant nécessaires avant clôture complète de S0-02
 
-- [ ] Tester une recherche filtrée sur les annonces publiées récemment.
-- [ ] Vérifier le filtrage par CPV, département, nature et date limite.
+- [x] Tester une recherche filtrée sur les annonces publiées récemment (12.1).
+- [x] Vérifier le filtrage par CPV, nature et date limite (12.1, 12.2).
+- [ ] Vérifier le filtrage par département.
 - [ ] Étudier un échantillon de rectificatifs, annulations et avis d'attribution.
-- [ ] Vérifier la pagination et le comportement en cas d'erreur / limitation.
+- [x] Vérifier la pagination et les erreurs de dépassement (12.3). Le dépassement de quota n'a pas été provoqué.
 - [ ] Lire les conditions générales API et confirmer les limites de débit auprès de la DILA si nécessaire.
-- [ ] Consigner les résultats des tests dans cette fiche.
+- [x] Consigner les résultats des tests dans cette fiche (section 12).
 
 ### Références principales
 
@@ -210,6 +211,8 @@ Conséquence : VIGIA devra combiner plusieurs sources publiques à terme et ne j
 
 
 ## 11. Vérifications complémentaires — 1er janvier 2027
+
+> Les réserves de cette section sur les filtres, la pagination et les quotas sont levées ou précisées par la section 12.
 
 Cette section complète l'étude initiale à partir des pages et enregistrements officiels BOAMP consultables à la date indiquée. Elle distingue les éléments confirmés par des exemples publiés des essais d'API qui restent à exécuter directement.
 
@@ -237,7 +240,7 @@ Un second exemple est visible dans les données : avis n° 26-118249, rectificat
 
 ### 11.3 Annulation réelle
 
-Exemple officiel : avis n° 26-104794, publié le 28 octobre 2026.
+Exemple officiel : avis n° 26-104794, publié le 29 octobre 2026 (`dateparution`), avec `etat = ANNULATION`.
 Le détail de l'avis mentionne une modification dont la raison principale est « Avis annulé » et explique que la procédure est déclarée sans suite à la suite d'une erreur matérielle dans la publication initiale.
 
 Cet exemple confirme qu'une annulation peut être portée par un avis de modification et que le motif peut se trouver dans le contenu détaillé, pas uniquement dans un champ d'état indexé.
@@ -295,3 +298,99 @@ La fréquence réelle doit être mesurée ou confirmée auprès de la DILA avant
 - Avis d'annulation n° 26-104794 : https://www.boamp.fr/pages/avis/?q=idweb:26-104794
 
 **Conclusion actualisée :** conserver le BOAMP comme première source publique candidate, avec réserves. Les cas réels de rectificatif et d'annulation confirment l'intérêt des liens d'avis et du contenu détaillé. La clôture complète de S0-02 reste conditionnée à une exécution directe de requêtes API filtrées et paginées, ainsi qu'à la confirmation de la fréquence et des limites opérationnelles.
+
+## 12. Tests directs de l'API — 1er janvier 2027
+
+Requêtes exécutées le 1er janvier 2027 entre 20 h et 21 h (heure de Paris), sans clé, sur
+`https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records`.
+Le jeu comptait 1 741 540 avis. Les nombres ci-dessous évolueront.
+
+### 12.1 Filtres date et type
+
+| Filtre `where` | Résultat |
+|---|---|
+| `dateparution = date'2026-12-31'` | 225 avis |
+| `dateparution >= date'2026-12-01' and dateparution < date'2027-01-01'` | 9 733 avis |
+| `dateparution >= date'2026-12-01' and type_marche = 'SERVICES'` | 5 362 avis |
+| `dateparution >= date'2026-12-01' and type_marche in ('SERVICES','FOURNITURES')` | 7 342 avis |
+| `dateparution >= date'2026-12-01' and nature = 'APPEL_OFFRE' and etat = 'INITIAL'` | 5 257 avis |
+| `datelimitereponse >= now()` | 6 550 avis |
+
+Pièges constatés :
+
+- **Le type d'avis demande deux champs.** `nature` donne la famille de l'avis, `etat` son cycle de vie. En décembre, `nature = 'RECTIFICATIF'` ne trouve que 422 avis, contre 956 pour `etat = 'RECTIFICATIF'`. Le rectificatif 26-125532 porte ainsi `nature = 'APPEL_OFFRE'`.
+- **Même prudence pour les annulations** : en décembre, 4 avis ont `etat = 'ANNULATION'` et 11 ont `nature = 'ANNULATION'`. Tester les deux champs.
+- **`datelimitereponse` est en UTC.** L'avis 26-125532 affiche `11:00+00:00` pour une échéance à 12 h, heure de Paris. Convertir avant affichage.
+- `type_marche` est multivalué et parfois vide (115 avis en décembre).
+
+### 12.2 Filtre CPV
+
+Il n'existe **aucun champ CPV** : `cpv='72000000'` renvoie une erreur 400 (`Unknown field: cpv`). Les codes se trouvent dans le texte JSON du champ `donnees`.
+
+Contrôle sur les 788 avis publiés du 28 au 31 décembre, en extrayant les CPV de chaque avis :
+
+| Recherche dans `donnees` | Trouvés par l'API | Réellement concernés | En trop |
+|---|---|---|---|
+| Codes 72 exacts reliés par `or` : `search(donnees,'72260000') or …` | 18 | 18 | 0 |
+| `donnees like '7226*'` | 5 | 5 | 0 |
+| `donnees like '722*'` | 18 | 11 | 7 |
+| `donnees like '72*'` | 98 | 18 | 80 |
+
+Un préfixe court capte tout nombre commençant par ces chiffres, pas seulement un CPV. Le code exact ne donne pas ses sous-catégories. La première ligne utilise les codes 72 déjà présents dans l'échantillon : elle prouve que la recherche exacte fonctionne, pas qu'une liste établie d'avance serait complète.
+
+**Un CPV absent ne veut pas dire hors sujet.** En décembre, seuls 24 des 432 avis de la famille `MAPA` mentionnent un CPV. Sur les 277 avis dont un descripteur contient « informatique » :
+
+| Famille | CPV 72 ou 48 | Autre CPV | Sans CPV |
+|---|---|---|---|
+| JOUE | 144 | 60 | 0 |
+| FNS | 37 | 16 | 2 |
+| MAPA | 1 | 0 | 17 |
+
+Un filtre limité aux CPV 72 et 48 aurait donc manqué 95 de ces 277 avis. Tous ne sont pas forcément pertinents pour VIGIA : c'est à juger dans S0-04.
+
+**Méthode proposée :** présélection par CPV **ou** descripteur, puis lecture du CPV dans la structure JSON côté VIGIA. Descripteurs repérés : 163 (informatique, services), 453 (assistance), 454 (serveurs et réseaux), 186 (logiciel), 283 (progiciel), 171 (site internet).
+
+### 12.3 Pagination
+
+| Test | Résultat |
+|---|---|
+| `limit=100` | Accepté, 100 avis |
+| `limit=101` | Erreur 400 : maximum 100 |
+| `offset=9900&limit=100` | Accepté |
+| `offset=9901&limit=100` | Erreur 400 : `offset + limit` au plus égal à 10 000 |
+| Parcours de 788 avis en 8 pages, trié par `dateparution desc, idweb desc` | 788 avis, aucun doublon, aucun manquant |
+| `/exports/json` depuis le 1er novembre | 19 038 avis en un seul appel, aucun doublon |
+
+- Le plafond de 10 000 s'applique **par requête filtrée**. Avec 9 733 avis, décembre y tient de justesse : découper par jour ou par semaine.
+- Ajouter `idweb` au tri pour un ordre stable entre les pages.
+- Pour un rattrapage plus large, utiliser `/exports/json`. Le champ `donnees` est lourd : 15,5 Mo pour 788 avis.
+
+### 12.4 Limites d'utilisation
+
+L'API renvoie un compteur dans ses en-têtes `X-RateLimit-*` :
+
+| Endpoint | Limite affichée | Remise à zéro |
+|---|---|---|
+| `/records` et `/exports` | 2 000 000 | Chaque jour à 0 h UTC |
+| Fiche du jeu de données | 10 000 | Chaque jour à 0 h UTC |
+
+- Le compteur n'est **pas propre à VIGIA** : environ 812 000 unités étaient déjà consommées après quelques dizaines d'appels. Il est partagé, sans qu'on sache si c'est par adresse IP ou pour tout le portail.
+- Ces chiffres sont observés, pas garantis : aucune page consultée de la DILA ne les mentionne.
+- **Réserve :** le fichier [`robots.txt`](https://boamp-datadila.opendatasoft.com/robots.txt) interdit `/api/` aux robots génériques, alors que la DILA présente cette API comme ouverte et gratuite. L'intention est probablement de limiter l'indexation, mais c'est une hypothèse. Faire confirmer l'usage automatisé par la DILA (`donnees-dila@dila.gouv.fr`) avant de développer le connecteur (risque R-03).
+
+### 12.5 Fréquence de mise à jour
+
+- **Annoncé :** « 2 fois par jour, 7 jours/7 » sur les deux fiches data.gouv.fr ([BOAMP](https://www.data.gouv.fr/datasets/boamp), [API BOAMP](https://www.data.gouv.fr/datasets/api-boamp)). La mention « du lundi au samedi » relevée en 11.6 est contredite par les données.
+- **Confirmé :** des avis portent chaque date du 20 novembre au 31 décembre, dimanches et 25 décembre compris.
+- **Dépôt de fichiers DILA** ([répertoire](https://echanges.dila.gouv.fr/OPENDATA/BOAMP/2026/12/)) : un gros lot vers 4 h 45, puis des ajouts jusqu'en début de soirée. Relevé sur les 16 et 30 décembre ; ces deux jours comptent autant de fichiers que d'avis dans l'API (294 et 261).
+- **API :** le champ `data_processed` de la fiche du jeu donne la dernière mise à jour. Le 1er janvier à 20 h 20, il indiquait le 31 décembre à 19 h 14, et aucun avis du 1er janvier n'était présent.
+- **Non établi :** le nombre de mises à jour de l'API dans une journée. Il faut plusieurs relevés de `data_processed`.
+
+**Proposition :** deux collectes par jour, une le matin et une en soirée, en relisant les trois derniers jours et en dédoublonnant sur `idweb`. À décider en revue de sprint (S0-08).
+
+### 12.6 Ce qui reste ouvert
+
+- [ ] Réponse de la DILA sur l'usage automatisé et les quotas.
+- [ ] Rythme réel de mise à jour de l'API sur une journée ouvrée.
+
+Plafonds de pagination également décrits dans la [documentation Explore v2.1](https://data.enseignementsup-recherche.gouv.fr/api/explore/v2.1/documentation) d'un autre portail Opendatasoft.
