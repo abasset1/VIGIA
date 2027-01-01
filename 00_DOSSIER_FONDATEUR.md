@@ -1,5 +1,5 @@
 # Dossier fondateur — VIGIA
-**Version :** 0.2  
+**Version :** 0.3  
 **Date :** 1er janvier 2027
 
 ## 1. Synthèse
@@ -8,14 +8,16 @@ Le projet entrepreneurial vise à créer progressivement une activité indépend
 VIGIA est l'outil interne d'intelligence commerciale qui soutiendra le développement de cette activité. Il couvrira les marchés publics et les opportunités privées. **VIGIA n'est pas un produit destiné à être vendu ou proposé en abonnement.**
 
 ## 2. Activité principale envisagée
-Prestations à valider :
-- conception et développement d'applications métier ;
-- applications web, mobiles et PWA ;
-- plateformes et portails ;
-- automatisation et intégration de processus ;
-- API et interconnexion de systèmes ;
-- maintenance et évolutions ;
-- solutions de données, reporting et aide à la décision.
+Familles de prestations retenues, identiques à celles de la [vision](01_VISION.md), section 3 :
+- Applications métier sur mesure, par exemple planning, interventions, CRM, réservation et suivi.
+- Applications web et mobiles, PWA, plateformes et portails.
+- Intégration de systèmes, API et interopérabilité.
+- Automatisation de processus.
+- Données, reporting, BI et aide à la décision.
+- IA appliquée à un besoin métier identifié.
+- Maintenance applicative, TMA et évolutions.
+
+Le terme « SaaS » désigne ici, le cas échéant, une solution développée pour un client. Il ne désigne jamais la commercialisation de VIGIA.
 
 Positionnement de travail :
 > Une activité indépendante de conception et de développement de solutions numériques métier, qui accompagne les organisations publiques et privées dans la création, l'intégration et l'évolution de leurs outils numériques.
