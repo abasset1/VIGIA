@@ -14,7 +14,7 @@ Les risques viennent du [Sprint 0](SPRINT_00.md) et du [dossier fondateur](../00
 | R-06 | Obligations contractuelles ou juridiques non vérifiées avant une activité | À évaluer | Élevé | Faire les vérifications du dossier (§8) avant tout échange commercial, demander un avis professionnel en cas de doute | S0-07 |
 | R-07 | Collecte excessive de données de contact | Moyenne | Élevé | Limiter au nécessaire, fixer une durée de conservation, ne rien verser dans le dépôt | S0-04, S0-06 |
 | R-08 | Nom VIGIA indisponible | À évaluer | Faible | Vérifier la disponibilité avant tout usage public du nom | À planifier |
-| R-09 | Informations internes lisibles dans un dépôt public | Élevée | Moyen | Décider de la visibilité (Q-01). Une suppression de texte ne l'efface pas de l'historique Git. | S0-01 |
+| R-09 | Informations internes lisibles dans un dépôt public | Élevée | Moyen | Dépôt public provisoirement (D-12). À surveiller jusqu'au passage éventuel en privé : ne rien ajouter de sensible, car une suppression de texte ne l'efface pas de l'historique Git. | Chaque revue de sprint |
 | R-10 | Qualification peu fiable faute d'échantillon suffisant | Moyenne | Moyen | Fixer la taille de l'échantillon et tester la grille sur des cas réels | S0-04, S0-05 |
 
 ## Mise à jour

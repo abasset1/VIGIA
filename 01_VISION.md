@@ -1,5 +1,5 @@
 # VIGIA — Vision du projet
-**Version :** 0.2  
+**Version :** 0.3  
 **Date :** 1er janvier 2027  
 **Statut :** vision fondatrice validée
 
@@ -24,14 +24,16 @@ VIGIA doit permettre de :
 6. garder un historique des décisions et des échanges.
 
 ## 3. Périmètre métier ciblé
-- Développement de logiciels et applications métier sur mesure.
-- Applications web, mobiles, PWA, SaaS et portails.
-- Gestion d'activité : planning, interventions, CRM, réservation et suivi.
+Familles de prestations retenues, identiques à celles du [dossier fondateur](00_DOSSIER_FONDATEUR.md), section 2 :
+- Applications métier sur mesure, par exemple planning, interventions, CRM, réservation et suivi.
+- Applications web et mobiles, PWA, plateformes et portails.
 - Intégration de systèmes, API et interopérabilité.
-- Automatisation de processus et traitement de données.
-- Aide à la décision, reporting et BI.
-- IA appliquée à des besoins métier identifiés.
-- Maintenance applicative et TMA.
+- Automatisation de processus.
+- Données, reporting, BI et aide à la décision.
+- IA appliquée à un besoin métier identifié.
+- Maintenance applicative, TMA et évolutions.
+
+Le terme « SaaS » désigne ici, le cas échéant, une solution développée pour un client. Il ne désigne jamais la commercialisation de VIGIA.
 
 Les catégories et codes CPV seront affinés à partir d'un échantillon réel d'avis, sans être figés prématurément.
 
