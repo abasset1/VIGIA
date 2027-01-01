@@ -65,7 +65,7 @@ Le jeu de données data.gouv.fr référence également :
 - des schémas XSD et des exemples XML ;
 - un répertoire DILA accessible en HTTPS et FTPS.
 
-Les exports sont une solution de secours ou une base de comparaison, mais l'API paraît mieux adaptée à une collecte incrémentale ciblée. Le flux XML/HTML mérite une étude complémentaire seulement si l'API ne permet pas de retrouver de manière fiable les rectificatifs ou le contenu complet.
+Les exports sont une solution de secours ou une base de comparaison, mais l'API paraît mieux adaptée à une collecte incrémentale ciblée. La documentation Explore v2.1 précise que l'endpoint `records` limite le nombre d'enregistrements retournés, alors que l'endpoint `exports` n'a pas cette limitation de résultats. La console expose les paramètres `limit` et `offset` pour parcourir les résultats. Le plafond numérique de `limit`, le comportement de pagination à grande échelle et les quotas de requêtes ne sont pas établis dans les éléments consultés. Le flux XML/HTML mérite une étude complémentaire seulement si l'API ne permet pas de retrouver de manière fiable les rectificatifs ou le contenu complet.
 
 ## 4. Champs utiles identifiés
 
@@ -141,7 +141,7 @@ Règles de conception à retenir :
 
 ## 7. Fréquence, quotas et disponibilité
 
-La fiche actuelle du jeu de données BOAMP indique une mise à disposition le jour de publication, deux fois par jour, sept jours sur sept. Une ancienne fiche de service API évoque une mise à jour hebdomadaire : cette information paraît ancienne et ne doit pas être reprise comme fréquence actuelle sans confirmation.
+Les pages officielles consultées ne sont pas cohérentes sur la périodicité : la page « Données ouvertes et API » indique six mises à jour par semaine (du lundi au samedi), tandis que la fiche de données/API consultée précédemment mentionnait deux diffusions quotidiennes. La documentation API décrit par ailleurs une version bêta susceptible d'évoluer. En l'absence de mesure indépendante et d'une clarification de la DILA, VIGIA ne doit pas coder une fréquence supposée : la périodicité effective reste à confirmer.
 
 Aucun quota chiffré ni plafond de requêtes n'a été identifié dans les pages publiques consultées. Il ne faut donc pas supposer que l'API est sans limite.
 
@@ -207,3 +207,91 @@ Conséquence : VIGIA devra combiner plusieurs sources publiques à terme et ne j
 - API Explore v2.1 : https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records?limit=1
 - Répertoire DILA : https://echanges.dila.gouv.fr/OPENDATA/BOAMP/
 - Avertissement données personnelles : https://echanges.dila.gouv.fr/OPENDATA/AVERTISSEMENT-Donnees_a_caractere_personnel.pdf
+
+
+## 11. Vérifications complémentaires — 1er janvier 2027
+
+Cette section complète l'étude initiale à partir des pages et enregistrements officiels BOAMP consultables à la date indiquée. Elle distingue les éléments confirmés par des exemples publiés des essais d'API qui restent à exécuter directement.
+
+### 11.1 Annonces récentes et tri chronologique
+
+La table officielle BOAMP consultée avec un tri sur `dateparution` présente des avis publiés le 31 décembre 2026, dont :
+- avis n° 26-126030, publié le 31 décembre 2026 ;
+- avis n° 26-125532, publié le 31 décembre 2026, de type rectificatif ;
+- avis n° 26-125544, publié le 31 décembre 2026.
+
+Cela confirme que les données publiques indexées contiennent des publications récentes et que le tri chronologique est disponible dans la vue officielle. La syntaxe de filtre ODSQL et son exécution directe par requête API n'ont toutefois pas pu être validées de bout en bout dans cet environnement. Ne pas considérer le test API filtré comme terminé.
+
+### 11.2 Rectificatif réel
+
+Exemple officiel : avis BOAMP n° 26-125532, publié le 31 décembre 2026.
+- État : `RECTIFICATIF`.
+- Avis antérieur lié : n° 26-117720.
+- Objet : accord-cadre de travaux maritimes et dragages 2027-2031.
+- Le détail indexé indique un report de la date limite de remise des offres du 18 janvier 2027 au 25 janvier 2027.
+- L'avis contient des informations structurées de modification et l'identifiant de l'avis antérieur.
+
+Un second exemple est visible dans les données : avis n° 26-118249, rectificatif du 7 décembre 2026, lié à l'avis n° 26-117658 ; le contenu détaille également une modification de date limite.
+
+**Conséquence VIGIA :** conserver chaque publication comme un enregistrement source distinct, relier l'avis rectificatif à l'avis antérieur et historiser les valeurs de date limite. Ne jamais écraser silencieusement l'avis initial.
+
+### 11.3 Annulation réelle
+
+Exemple officiel : avis n° 26-104794, publié le 28 octobre 2026.
+Le détail de l'avis mentionne une modification dont la raison principale est « Avis annulé » et explique que la procédure est déclarée sans suite à la suite d'une erreur matérielle dans la publication initiale.
+
+Cet exemple confirme qu'une annulation peut être portée par un avis de modification et que le motif peut se trouver dans le contenu détaillé, pas uniquement dans un champ d'état indexé.
+
+**Conséquence VIGIA :** ne pas déduire une annulation du seul champ `etat`. Conserver le type d'avis, le motif textuel, l'identifiant de l'avis antérieur et l'URL officielle ; présenter le statut interprété avec sa provenance et un niveau de confiance.
+
+### 11.4 CPV et filtres métier
+
+Les enregistrements exposent des champs de descripteurs (`descripteur_code`, `descripteur_libelle`) et le contenu détaillé peut contenir des codes CPV. Un exemple publié dans le jeu de données comporte un CPV explicite dans le bloc de données métier.
+
+Cela confirme la disponibilité de données de classification utiles, mais ne valide pas encore la syntaxe exacte ni la qualité d'un filtre API CPV. Il faudra tester plusieurs avis, notamment lorsque le CPV est absent, multiple ou présent seulement dans le contenu détaillé.
+
+### 11.5 Pagination, limites et conditions
+
+La documentation officielle Explore API v2.1 indique :
+- API en lecture HTTP GET et réponses JSON ;
+- paramètres de requête ODSQL ;
+- endpoint `records` limité en nombre d'enregistrements retournés ;
+- endpoint `exports` sans cette limitation de résultats.
+
+La console BOAMP expose notamment `where`, `order_by`, `limit` et `offset`. Le mécanisme de parcours par offset est donc documenté, mais le plafond numérique par page et les quotas de requêtes ne sont pas explicitement établis par les pages consultées.
+
+L'API est annoncée gratuite. Les conditions de réutilisation des données ouvertes imposent notamment l'attribution de la DILA et le respect des avertissements relatifs aux données personnelles. Les pages officielles consultées ne donnent pas de quota chiffré.
+
+### 11.6 Fréquence de mise à jour — réserve
+
+Les informations officielles consultées divergent :
+- la page « Données ouvertes et API » indique six mises à jour par semaine, du lundi au samedi ;
+- une fiche de présentation de l'API évoque une ancienne périodicité hebdomadaire en version bêta ;
+- la fiche de données/API consultée lors de l'étude initiale mentionnait deux diffusions quotidiennes.
+
+La fréquence réelle doit être mesurée ou confirmée auprès de la DILA avant de paramétrer une collecte périodique. Aucune fréquence ne doit être considérée comme contractuellement garantie à ce stade.
+
+### 11.7 État des critères après complément
+
+| Critère | État au 01/01/2027 | Commentaire |
+|---|---|---|
+| API JSON sans clé apparente | Confirmé | Requête de lecture initiale réussie |
+| Annonces récentes et tri | Partiellement confirmé | Exemples récents et tri de la table observés ; requête API filtrée directe encore à exécuter |
+| CPV / descripteurs | Partiellement confirmé | Champs et exemples présents ; filtre API CPV non validé |
+| Rectificatif | Confirmé sur exemples | Avis 26-125532 lié à 26-117720 |
+| Annulation | Confirmé sur exemple | Avis 26-104794, motif d'annulation explicite |
+| Pagination | Partiellement confirmé | `limit` / `offset` documentés ; plafond à vérifier |
+| Quotas de requêtes | Non documentés | Aucun quota chiffré identifié |
+| Conditions / coût | Partiellement confirmé | API gratuite et réutilisation ouverte ; avertissements données personnelles à respecter |
+| Fréquence de mise à jour | À confirmer | Pages officielles incohérentes |
+
+### 11.8 Références officielles complémentaires
+
+- Console API Explore v2.1 : https://www.boamp.fr/api-console/explore/v2.1/
+- Documentation API et endpoints : https://boamp-datadila.opendatasoft.com/api-console/explore/v2.1/
+- Données ouvertes et API DILA : https://www.boamp.fr/pages/donnees-ouvertes-et-api/
+- Table BOAMP triée par date de publication : https://www.boamp.fr/explore/dataset/boamp/table/?sort=dateparution
+- Avis rectificatif n° 26-125532 : https://www.boamp.fr/pages/avis/?q=idweb:26-125532
+- Avis d'annulation n° 26-104794 : https://www.boamp.fr/pages/avis/?q=idweb:26-104794
+
+**Conclusion actualisée :** conserver le BOAMP comme première source publique candidate, avec réserves. Les cas réels de rectificatif et d'annulation confirment l'intérêt des liens d'avis et du contenu détaillé. La clôture complète de S0-02 reste conditionnée à une exécution directe de requêtes API filtrées et paginées, ainsi qu'à la confirmation de la fréquence et des limites opérationnelles.
